@@ -3,13 +3,20 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
-/** Receives input and renders the model using Java 2D; game logic stays in the controller. */
+/**
+ * Receives input and renders the model using Java 2D; game logic stays in the
+ * controller.
+ */
 public class GamePanel extends JPanel {
     public static final int TOP_BAR = 100;
     public static final int CELL_SIZE = 100;
     public static final int TICK_MS = 30;
     private final GameController controller;
     private final Timer gameTimer;
+    private int animationFrame = 0;
+    private boolean paused = false;
+    private int hoverRow = -1;
+    private int hoverCol = -1;
     private String selectedPlant = "SUNFLOWER";
     private String statusMessage = "Plant a sunflower, then press Start.";
 
@@ -18,17 +25,67 @@ public class GamePanel extends JPanel {
         setPreferredSize(new Dimension(GameController.COLS * CELL_SIZE,
                 TOP_BAR + GameController.ROWS * CELL_SIZE));
         gameTimer = new Timer(TICK_MS, e -> {
+
+            animationFrame++;
+
             controller.updateGame();
-            if (!controller.isRunning()) ((Timer) e.getSource()).stop();
+
+            if (!controller.isRunning()) {
+                ((Timer) e.getSource()).stop();
+            }
+
             repaint();
+        });
+        addMouseMotionListener(new MouseAdapter() {
+
+            @Override
+            public void mouseMoved(MouseEvent e) {
+
+                int x = e.getX();
+                int y = e.getY();
+
+                if (x >= 0
+                        && x < GameController.COLS * CELL_SIZE
+                        && y >= TOP_BAR
+                        && y < TOP_BAR
+                                + GameController.ROWS * CELL_SIZE) {
+
+                    hoverRow = (y - TOP_BAR) / CELL_SIZE;
+                    hoverCol = x / CELL_SIZE;
+
+                } else {
+
+                    hoverRow = -1;
+                    hoverCol = -1;
+                }
+
+                repaint();
+            }
+        });
+
+        addMouseListener(new MouseAdapter() {
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+
+                hoverRow = -1;
+                hoverCol = -1;
+
+                repaint();
+            }
         });
         addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
+                if (paused) {
+                    return;
+                }
                 int x = e.getX(), y = e.getY();
                 if (y < TOP_BAR) {
-                    if (y >= 14 && y <= 86 && x >= 150 && x < 260) selectedPlant = "SUNFLOWER";
-                    else if (y >= 14 && y <= 86 && x >= 270 && x < 380) selectedPlant = "PEASHOOTER";
+                    if (y >= 14 && y <= 86 && x >= 150 && x < 260)
+                        selectedPlant = "SUNFLOWER";
+                    else if (y >= 14 && y <= 86 && x >= 270 && x < 380)
+                        selectedPlant = "PEASHOOTER";
                     statusMessage = "Selected: " + selectedPlant;
                 } else {
                     int row = (y - TOP_BAR) / CELL_SIZE;
@@ -36,29 +93,140 @@ public class GamePanel extends JPanel {
                     try {
                         controller.plantAt(row, col, selectedPlant);
                         statusMessage = "Planted successfully.";
-                    } catch (Exception ex) { statusMessage = ex.getMessage(); }
+                    } catch (Exception ex) {
+                        statusMessage = ex.getMessage();
+                    }
                 }
                 repaint();
+            }
+        });
+
+        setupKeyboard();
+    }
+
+    private void setupKeyboard() {
+
+        InputMap inputMap = getInputMap(
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
+
+        ActionMap actionMap = getActionMap();
+
+        // Key 1: Select Sunflower
+        inputMap.put(
+                KeyStroke.getKeyStroke("1"),
+                "sunflower");
+
+        actionMap.put("sunflower", new AbstractAction() {
+
+            @Override
+            public void actionPerformed(
+                    java.awt.event.ActionEvent e) {
+
+                if (!paused) {
+                    selectedPlant = "SUNFLOWER";
+                    statusMessage = "Selected: SUNFLOWER";
+                    repaint();
+                }
+            }
+        });
+
+        // Key 2: Select Peashooter
+        inputMap.put(
+                KeyStroke.getKeyStroke("2"),
+                "peashooter");
+
+        actionMap.put("peashooter", new AbstractAction() {
+
+            @Override
+            public void actionPerformed(
+                    java.awt.event.ActionEvent e) {
+
+                if (!paused) {
+                    selectedPlant = "PEASHOOTER";
+                    statusMessage = "Selected: PEASHOOTER";
+                    repaint();
+                }
+            }
+        });
+
+        // Key P: Pause or Resume
+        inputMap.put(
+                KeyStroke.getKeyStroke("P"),
+                "pause");
+
+        actionMap.put("pause", new AbstractAction() {
+
+            @Override
+            public void actionPerformed(
+                    java.awt.event.ActionEvent e) {
+
+                togglePause();
             }
         });
     }
 
     public void startGame() {
         if (controller.isWin() || controller.isGameOver()) {
+
             statusMessage = "Press Restart to play again.";
+
         } else {
+
+            paused = false;
+
             controller.startGame();
+
             gameTimer.start();
+
             statusMessage = "Defend all five lanes!";
         }
+
+        repaint();
+    }
+
+    public void togglePause() {
+
+        if (!controller.isRunning()) {
+            return;
+        }
+
+        if (paused) {
+
+            paused = false;
+
+            gameTimer.start();
+
+            statusMessage = "Game resumed!";
+
+        } else {
+
+            paused = true;
+
+            gameTimer.stop();
+
+            statusMessage = "Game paused!";
+        }
+
         repaint();
     }
 
     public void restartGame() {
+
         gameTimer.stop();
+
         controller.resetGame();
+
+        paused = false;
+
+        animationFrame = 0;
+
+        hoverRow = -1;
+        hoverCol = -1;
+
         selectedPlant = "SUNFLOWER";
+
         statusMessage = "Plant a sunflower, then press Start.";
+
         repaint();
     }
 
@@ -68,101 +236,512 @@ public class GamePanel extends JPanel {
         Graphics2D g = (Graphics2D) graphics.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         drawHeader(g);
-        for (int r = 0; r < GameController.ROWS; r++) {
-            for (int c = 0; c < GameController.COLS; c++) {
-                int x = c * CELL_SIZE, y = TOP_BAR + r * CELL_SIZE;
-                g.setColor((r + c) % 2 == 0 ? new Color(129, 180, 81) : new Color(114, 164, 70));
-                g.fillRect(x, y, CELL_SIZE, CELL_SIZE);
-                g.setColor(new Color(50, 95, 43, 65));
-                g.drawRect(x, y, CELL_SIZE, CELL_SIZE);
-            }
-        }
-        for (Plant p : controller.getPlants()) drawPlant(g, p);
+
+        GardenBackdrop.draw(g);
+
+        drawHover(g);
+        for (Plant p : controller.getPlants())
+            drawPlant(g, p);
         for (Projectile p : controller.getProjectiles()) {
-            int x = (int) p.getX(), y = TOP_BAR + p.getRow() * CELL_SIZE + 50;
-            g.setColor(new Color(39, 102, 43)); g.fillOval(x - 7, y - 7, 14, 14);
-            g.setColor(new Color(190, 239, 111)); g.fillOval(x - 4, y - 5, 7, 7);
+
+            int x = (int) p.getX();
+
+            int y = TOP_BAR + p.getRow() * CELL_SIZE + 50;
+
+            GardenArt.drawProjectile(g, x, y);
         }
-        for (Zombie z : controller.getZombies()) drawZombie(g, z);
-        if (controller.isGameOver() || controller.isWin()) {
-            g.setColor(new Color(15, 28, 21, 210)); g.fillRoundRect(180, 245, 540, 190, 24, 24);
-            g.setFont(new Font("SansSerif", Font.BOLD, 48));
-            g.setColor(controller.isWin() ? new Color(224, 245, 161) : new Color(255, 164, 136));
-            centered(g, controller.isWin() ? "YOU WIN!" : "GAME OVER", 450, 325);
-            g.setFont(new Font("SansSerif", Font.PLAIN, 20)); g.setColor(Color.WHITE);
-            centered(g, "Press Restart to return to the lawn", 450, 375);
+        for (Zombie z : controller.getZombies())
+            drawZombie(g, z);
+        for (HitEffect effect : controller.getHitEffects()) {
+
+            effect.draw(g);
+        }
+        for (SunEffect effect : controller.getSunEffects()) {
+            effect.draw(g);
+        }
+       if (controller.isGameOver() || controller.isWin()) {
+    drawEndScreen(g);
+}
+        if (paused) {
+            drawPauseScreen(g);
         }
         g.dispose();
     }
 
-    private void drawHeader(Graphics2D g) {
-        g.setColor(new Color(27, 50, 36)); g.fillRect(0, 0, getWidth(), TOP_BAR);
-        g.setColor(new Color(255, 210, 76)); g.fillOval(18, 19, 24, 24);
-        g.setFont(new Font("SansSerif", Font.BOLD, 26));
-        g.drawString(Integer.toString(controller.getSunCount()), 51, 40);
-        g.setFont(new Font("SansSerif", Font.PLAIN, 13)); g.drawString("SUN", 18, 65);
-        drawCard(g, 150, "Sunflower", Sunflower.COST, "SUNFLOWER");
-        drawCard(g, 270, "Peashooter", Peashooter.COST, "PEASHOOTER");
-        g.setFont(new Font("SansSerif", Font.BOLD, 17)); g.setColor(Color.WHITE);
-        g.drawString("Wave: " + controller.getSpawned() + "/" + GameController.TOTAL_ZOMBIES, 406, 32);
-        g.drawString("Defeated: " + controller.getDefeated(), 610, 32);
-        g.setFont(new Font("SansSerif", Font.PLAIN, 15)); g.setColor(new Color(217, 233, 207));
-        g.drawString(statusMessage, 406, 64);
+    private void drawHover(Graphics2D graphics) {
+
+        if (paused || hoverRow < 0 || hoverCol < 0) {
+            return;
+        }
+
+        if (controller.isWin() || controller.isGameOver()) {
+            return;
+        }
+
+        int x = hoverCol * CELL_SIZE;
+
+        int y = TOP_BAR + hoverRow * CELL_SIZE;
+
+        boolean occupied = false;
+
+        // Check whether the cell already has a plant
+        for (Plant p : controller.getPlants()) {
+
+            if (p.getRow() == hoverRow
+                    && (int) p.getX() / CELL_SIZE == hoverCol) {
+
+                occupied = true;
+                break;
+            }
+        }
+
+        // Check available sun
+        int cost;
+
+        if (selectedPlant.equals("SUNFLOWER")) {
+            cost = Sunflower.COST;
+        } else {
+            cost = Peashooter.COST;
+        }
+
+        boolean canPlant = !occupied && controller.getSunCount() >= cost;
+
+        Graphics2D g = (Graphics2D) graphics.create();
+
+        if (canPlant) {
+
+            g.setColor(new Color(255, 255, 180, 70));
+
+        } else {
+
+            g.setColor(new Color(255, 60, 60, 75));
+        }
+
+        g.fillRoundRect(
+                x + 3, y + 3,
+                CELL_SIZE - 6, CELL_SIZE - 6,
+                12, 12);
+
+        // Cell border
+        g.setStroke(new BasicStroke(3));
+
+        if (canPlant) {
+            g.setColor(new Color(255, 245, 160));
+        } else {
+            g.setColor(new Color(230, 65, 65));
+        }
+
+        g.drawRoundRect(
+                x + 3, y + 3,
+                CELL_SIZE - 6, CELL_SIZE - 6,
+                12, 12);
+
+        // Preview selected plant
+        if (canPlant) {
+
+            g.setComposite(
+                    AlphaComposite.getInstance(
+                            AlphaComposite.SRC_OVER, 0.45f));
+
+            int centerX = x + CELL_SIZE / 2;
+            int centerY = y + CELL_SIZE / 2;
+
+            if (selectedPlant.equals("SUNFLOWER")) {
+
+                GardenArt.drawSunflower(
+                        g, centerX, centerY);
+
+            } else {
+
+                GardenArt.drawPeashooter(
+                        g, centerX, centerY);
+            }
+        }
+
+        g.dispose();
     }
 
-    private void drawCard(Graphics2D g, int x, String name, int cost, String type) {
-        g.setColor(type.equals(selectedPlant) ? new Color(242, 210, 99) : new Color(108, 143, 99));
+    private void drawEndScreen(Graphics2D g) {
+
+        boolean win = controller.isWin();
+
+        // Dark overlay
+        g.setColor(new Color(10, 20, 12, 175));
+
+        g.fillRect(
+                0, TOP_BAR,
+                getWidth(), getHeight() - TOP_BAR);
+
+        Color upper;
+        Color lower;
+        Color accent;
+
+        if (win) {
+
+            upper = new Color(66, 105, 48);
+            lower = new Color(24, 49, 28);
+            accent = new Color(255, 224, 110);
+
+        } else {
+
+            upper = new Color(115, 63, 49);
+            lower = new Color(48, 29, 25);
+            accent = new Color(255, 165, 135);
+        }
+
+        // Shadow
+        g.setColor(new Color(0, 0, 0, 100));
+        g.fillRoundRect(186, 216, 540, 280, 28, 28);
+
+        // Result panel
+        g.setPaint(new GradientPaint(
+                0, 210, upper,
+                0, 490, lower));
+
+        g.fillRoundRect(180, 210, 540, 280, 28, 28);
+
+        g.setColor(accent);
+        g.drawRoundRect(180, 210, 540, 280, 28, 28);
+
+        // Result icon
+        if (win) {
+
+            g.fillRoundRect(425, 228, 50, 38, 8, 8);
+            g.fillRect(445, 260, 10, 18);
+            g.fillRoundRect(430, 278, 40, 7, 5, 5);
+
+            g.setStroke(new BasicStroke(4));
+
+            g.drawArc(410, 232, 30, 28, 90, 180);
+            g.drawArc(460, 232, 30, 28, -90, 180);
+
+        } else {
+
+            GardenArt.drawZombie(
+                    g, 450, 260, false, 0);
+        }
+
+        // Result title
+        g.setColor(accent);
+
+        g.setFont(new Font(
+                "SansSerif", Font.BOLD, 42));
+
+        if (win) {
+            centered(g, "VICTORY!", 450, 337);
+        } else {
+            centered(g, "GAME OVER", 450, 337);
+        }
+
+        g.setColor(Color.WHITE);
+
+        g.setFont(new Font(
+                "SansSerif", Font.PLAIN, 18));
+
+        if (win) {
+            centered(g, "Your garden is safe!", 450, 371);
+        } else {
+            centered(g, "The zombies reached your house.",
+                    450, 371);
+        }
+
+        centered(
+                g,
+                "Zombies defeated: "
+                        + controller.getDefeated()
+                        + " / "
+                        + GameController.TOTAL_ZOMBIES,
+                450, 408);
+
+        centered(
+                g,
+                "Remaining sun: " + controller.getSunCount(),
+                450, 432);
+
+        g.setColor(accent);
+
+        centered(
+                g,
+                "Press Restart to play again",
+                450, 465);
+    }
+
+    private void drawPauseScreen(Graphics2D g) {
+
+        // Dark overlay
+        g.setColor(new Color(10, 25, 15, 150));
+
+        g.fillRect(
+                0, TOP_BAR,
+                getWidth(), getHeight() - TOP_BAR);
+
+        // Shadow
+        g.setColor(new Color(0, 0, 0, 100));
+
+        g.fillRoundRect(
+                235, 245, 440, 210, 25, 25);
+
+        // Main panel
+        g.setPaint(new GradientPaint(
+                0, 235, new Color(56, 91, 53),
+                0, 445, new Color(20, 42, 28)));
+
+        g.fillRoundRect(
+                230, 235, 440, 210, 25, 25);
+
+        // Border
+        g.setColor(new Color(226, 203, 111));
+
+        g.drawRoundRect(
+                230, 235, 440, 210, 25, 25);
+
+        // Pause icon
+        g.fillRoundRect(429, 255, 15, 36, 5, 5);
+        g.fillRoundRect(456, 255, 15, 36, 5, 5);
+
+        // Title
+        g.setFont(new Font(
+                "SansSerif", Font.BOLD, 36));
+
+        centered(g, "GAME PAUSED", 450, 340);
+
+        // Instructions
+        g.setColor(Color.WHITE);
+
+        g.setFont(new Font(
+                "SansSerif", Font.PLAIN, 17));
+
+        centered(g, "Take a break, gardener!", 450, 377);
+
+        centered(g, "Press P or Pause to continue", 450, 410);
+    }
+
+    private void drawHeader(Graphics2D g) {
+
+        // Header background
+        g.setPaint(new GradientPaint(
+                0, 0, new Color(48, 81, 52),
+                0, TOP_BAR, new Color(18, 39, 28)));
+
+        g.fillRect(0, 0, getWidth(), TOP_BAR);
+
+        // Sun counter background
+        g.setColor(new Color(15, 35, 23));
+        g.fillRoundRect(10, 10, 130, 80, 15, 15);
+
+        g.setColor(new Color(130, 155, 83));
+        g.drawRoundRect(10, 10, 130, 80, 15, 15);
+
+        // Sun rays
+        g.setColor(new Color(255, 218, 75));
+
+        for (int i = 0; i < 12; i++) {
+
+            double angle = i * Math.PI / 6;
+
+            int x1 = 37 + (int) (17 * Math.cos(angle));
+            int y1 = 40 + (int) (17 * Math.sin(angle));
+
+            int x2 = 37 + (int) (23 * Math.cos(angle));
+            int y2 = 40 + (int) (23 * Math.sin(angle));
+
+            g.drawLine(x1, y1, x2, y2);
+        }
+
+        // Sun icon
+        g.setPaint(new GradientPaint(
+                25, 25, new Color(255, 248, 140),
+                49, 55, new Color(255, 174, 30)));
+
+        g.fillOval(22, 25, 30, 30);
+
+        // Available sun
+        g.setFont(new Font("SansSerif", Font.BOLD, 26));
+        g.setColor(new Color(255, 221, 100));
+
+        g.drawString(
+                String.valueOf(controller.getSunCount()),
+                66, 49);
+
+        g.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        g.setColor(new Color(220, 235, 200));
+
+        centered(g, "AVAILABLE SUN", 75, 76);
+
+        // Plant selection cards
+        drawCard(g, 150, "Sunflower",
+                Sunflower.COST, "SUNFLOWER");
+
+        drawCard(g, 270, "Peashooter",
+                Peashooter.COST, "PEASHOOTER");
+
+        // Battle information
+        g.setFont(new Font("SansSerif", Font.BOLD, 15));
+        g.setColor(new Color(235, 245, 218));
+
+        g.drawString(
+                "Wave: " + controller.getSpawned()
+                        + "/" + GameController.TOTAL_ZOMBIES,
+                405, 23);
+
+        g.drawString(
+                "Defeated: " + controller.getDefeated(),
+                650, 23);
+
+        // Progress bar background
+        g.setColor(new Color(10, 28, 19));
+        g.fillRoundRect(405, 33, 475, 16, 10, 10);
+
+        double progress = controller.getDefeated()
+                / (double) GameController.TOTAL_ZOMBIES;
+
+        int progressWidth = (int) (469 * progress);
+
+        // Progress bar foreground
+        g.setPaint(new GradientPaint(
+                405, 35, new Color(180, 225, 95),
+                880, 47, new Color(70, 155, 55)));
+
+        g.fillRoundRect(
+                408, 36, progressWidth, 10, 8, 8);
+
+        // Status message
+        g.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        g.setColor(new Color(215, 233, 195));
+
+        g.drawString(statusMessage, 405, 76);
+    }
+
+    private void drawCard(Graphics2D g, int x,
+            String name, int cost,
+            String type) {
+
+        boolean selected = type.equals(selectedPlant);
+
+        boolean affordable = controller.getSunCount() >= cost;
+
+        // Card shadow
+        g.setColor(new Color(0, 0, 0, 80));
+        g.fillRoundRect(x + 3, 17, 110, 72, 12, 12);
+
+        // Card border
+        if (selected) {
+            g.setColor(new Color(255, 218, 80));
+        } else {
+            g.setColor(new Color(113, 142, 91));
+        }
+
         g.fillRoundRect(x, 14, 110, 72, 12, 12);
-        g.setColor(new Color(34, 65, 43)); g.fillRoundRect(x + 3, 17, 104, 66, 10, 10);
-        g.setFont(new Font("SansSerif", Font.BOLD, 14)); g.setColor(Color.WHITE);
-        centered(g, name, x + 55, 42);
-        g.setColor(new Color(255, 217, 92)); centered(g, cost + " sun", x + 55, 65);
+
+        // Card background
+        g.setPaint(new GradientPaint(
+                x, 17, new Color(240, 224, 174),
+                x, 83, new Color(174, 160, 111)));
+
+        g.fillRoundRect(x + 3, 17, 104, 66, 10, 10);
+
+        // Small plant image
+        Graphics2D icon = (Graphics2D) g.create();
+
+        icon.translate(x + 27, 49);
+        icon.scale(0.55, 0.55);
+
+        if (type.equals("SUNFLOWER")) {
+
+            GardenArt.drawSunflower(icon, 0, 0);
+
+        } else {
+
+            GardenArt.drawPeashooter(icon, 0, 0);
+        }
+
+        icon.dispose();
+
+        // Plant name
+        g.setFont(new Font("SansSerif", Font.BOLD, 11));
+        g.setColor(new Color(43, 65, 32));
+
+        g.drawString(name, x + 51, 35);
+
+        // Plant cost
+        g.setFont(new Font("SansSerif", Font.BOLD, 18));
+
+        g.drawString(
+                String.valueOf(cost),
+                x + 57, 59);
+
+        // Dark overlay when not enough sun
+        if (!affordable) {
+
+            g.setColor(new Color(20, 25, 15, 115));
+
+            g.fillRoundRect(
+                    x + 3, 17, 104, 66, 10, 10);
+        }
+
+        if (selected) {
+
+            g.setColor(new Color(255, 230, 110));
+            g.drawRoundRect(x + 1, 15, 108, 70, 11, 11);
+        }
     }
 
     private void drawPlant(Graphics2D g, Plant p) {
-        int x = (int) p.getX(), y = TOP_BAR + p.getRow() * CELL_SIZE + 50;
-        g.setColor(new Color(48, 111, 43)); g.fillOval(x - 25, y + 27, 50, 12);
-        g.setColor(new Color(36, 112, 49)); g.fillRoundRect(x - 6, y - 5, 12, 40, 8, 8);
-        g.fillOval(x - 25, y + 12, 24, 13); g.fillOval(x + 1, y + 17, 25, 13);
+
+        int x = (int) p.getX();
+
+        int y = TOP_BAR + p.getRow() * CELL_SIZE + 50;
+
+        int sway = (int) (Math.sin(animationFrame * 0.1) * 3);
+
         if (p instanceof Sunflower) {
-            g.setColor(new Color(255, 205, 65));
-            for (int i = 0; i < 10; i++) {
-                double a = i * 2 * Math.PI / 10;
-                g.fillOval(x + (int)(22*Math.cos(a)) - 9, y - 11 + (int)(22*Math.sin(a)) - 9, 18, 18);
-            }
-            g.setColor(new Color(143, 87, 37)); g.fillOval(x - 18, y - 29, 36, 36);
-            g.setColor(new Color(255, 233, 157)); g.fillOval(x - 9, y - 18, 5, 5); g.fillOval(x + 4, y - 18, 5, 5);
-            g.drawArc(x - 8, y - 13, 16, 12, 190, 160);
+
+            GardenArt.drawSunflower(g, x + sway, y);
+
         } else {
-            g.setColor(new Color(43, 137, 51)); g.fillOval(x - 25, y - 33, 49, 43);
-            g.setColor(new Color(86, 190, 62)); g.fillOval(x - 22, y - 30, 43, 35);
-            g.fillRoundRect(x + 9, y - 21, 26, 21, 10, 10);
-            g.setColor(new Color(29, 91, 43)); g.fillOval(x + 24, y - 20, 11, 19);
-            g.setColor(new Color(25, 54, 27)); g.fillOval(x - 5, y - 23, 6, 9);
+
+            GardenArt.drawPeashooter(g, x, y + sway);
         }
-        healthBar(g, x - 25, y + 40, 50, p.getHealth(), 100);
+
+        healthBar(
+                g, x - 25, y + 40,
+                50, p.getHealth(), 100);
     }
 
     private void drawZombie(Graphics2D g, Zombie z) {
-        int x = (int) z.getX(), y = TOP_BAR + z.getRow() * CELL_SIZE + 50;
-        g.setColor(new Color(44, 73, 65)); g.fillRoundRect(x - 14, y + 11, 12, 30, 5, 5);
-        g.fillRoundRect(x + 4, y + 11, 12, 30, 5, 5);
-        g.setColor(new Color(112, 72, 58)); g.fillRoundRect(x - 20, y - 6, 40, 34, 7, 7);
-        g.setColor(new Color(157, 183, 151)); g.fillRoundRect(x - 25, y - 12, 28, 11, 6, 6);
-        g.fillRoundRect(x - 21, y - 36, 42, 36, 12, 12);
-        g.setColor(Color.WHITE); g.fillOval(x - 15, y - 28, 11, 10); g.fillOval(x + 1, y - 28, 11, 10);
-        g.setColor(new Color(36, 48, 39)); g.fillOval(x - 13, y - 25, 4, 4); g.fillOval(x + 3, y - 25, 4, 4);
-        g.drawLine(x - 10, y - 8, x + 8, y - 8);
-        if (z instanceof ConeheadZombie && ((ConeheadZombie) z).hasCone()) {
-            g.setColor(new Color(242, 135, 37));
-            g.fillPolygon(new int[]{x - 24, x, x + 24}, new int[]{y - 29, y - 49, y - 29}, 3);
+
+        int x = (int) z.getX();
+
+        int y = TOP_BAR + z.getRow() * CELL_SIZE + 50;
+
+        boolean hasCone = false;
+
+        if (z instanceof ConeheadZombie) {
+
+            ConeheadZombie coneZombie = (ConeheadZombie) z;
+
+            hasCone = coneZombie.hasCone();
         }
-        healthBar(g, x - 25, y + 43, 50, z.getHealth(), z instanceof ConeheadZombie ? 570 : 200);
+
+        GardenArt.drawZombie(
+                g, x, y, hasCone, animationFrame);
+
+        int maxHealth = 200;
+
+        if (z instanceof ConeheadZombie) {
+            maxHealth = 570;
+        }
+
+        healthBar(
+                g, x - 25, y + 43,
+                50, z.getHealth(), maxHealth);
     }
 
     private void healthBar(Graphics2D g, int x, int y, int w, int health, int max) {
-        g.setColor(new Color(34, 63, 37)); g.fillRoundRect(x, y, w, 5, 4, 4);
-        g.setColor(new Color(237, 224, 112)); g.fillRoundRect(x, y, (int)(w * Math.min(1.0, health / (double)max)), 5, 4, 4);
+        g.setColor(new Color(34, 63, 37));
+        g.fillRoundRect(x, y, w, 5, 4, 4);
+        g.setColor(new Color(237, 224, 112));
+        g.fillRoundRect(x, y, (int) (w * Math.min(1.0, health / (double) max)), 5, 4, 4);
     }
 
     private void centered(Graphics2D g, String text, int x, int y) {
