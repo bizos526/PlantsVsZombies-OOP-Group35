@@ -1,5 +1,4 @@
 public class NormalZombie extends Zombie {
-
     public static final int HEALTH = 200;
     public static final double SPEED = 0.5;
 
@@ -8,7 +7,5 @@ public class NormalZombie extends Zombie {
     }
 
     @Override
-    public String getType() {
-        return "Normal Zombie";
-    }
+    public String getType() { return "Normal Zombie"; }
 }

@@ -1,0 +1,27 @@
+digraph UML {
+ graph [rankdir=TB, bgcolor="#FFFFFF", pad=0.2, nodesep=0.36, ranksep=0.6, fontname="Arial", splines=polyline];
+ node [shape=record, style="rounded,filled", fillcolor="#F5F8EF", color="#47664C", fontname="Arial", fontsize=12, margin="0.10,0.07"];
+ edge [fontname="Arial", fontsize=10, color="#47664C", arrowsize=0.8];
+ Damageable [label="{\<\<interface\>\> Damageable|+ takeDamage(dmg:int):void\l+ isDead():boolean\l}", fillcolor="#FCEAC4"];
+ Plant [label="{\<\<abstract\>\> Plant|- row:int\l- col:int\l- health:int\l- cost:int\l|+ update():void\l+ takeDamage(dmg:int):void\l+ isDead():boolean\l+ getRow():int\l+ getCol():int\l+ getHealth():int\l+ getCost():int\l+ getX():double\l}"];
+ Sunflower [label="{Sunflower|- ticks:int\l|+ update():void\l+ produceSun():int\l}"];
+ Peashooter [label="{Peashooter|- ticks:int\l|+ update():void\l+ shoot():Projectile\l}"];
+ Zombie [label="{\<\<abstract\>\> Zombie|- health:int\l- row:int\l- x:double\l- speed:double\l- biteTicks:int\l|+ move():void\l+ attack(target:Damageable):void\l+ takeDamage(dmg:int):void\l+ getType():String\l+ getHealth():int\l+ isDead():boolean\l}"];
+ NormalZombie [label="{NormalZombie|+ getType():String\l}"];
+ ConeheadZombie [label="{ConeheadZombie|- coneHealth:int\l|+ takeDamage(dmg:int):void\l+ getHealth():int\l+ hasCone():boolean\l+ getType():String\l}"];
+ Projectile [label="{Projectile|- row:int\l- x:double\l- active:boolean\l- damage:int\l|+ move():void\l+ checkHit(zombies:List):boolean\l+ hit(target:Damageable):void\l+ isActive():boolean\l}"];
+ GameController [label="{GameController|- grid:Plant[][]\l- plants:List\<Plant\>\l- zombies:List\<Zombie\>\l- projectiles:List\<Projectile\>\l- sunCount:int\l- running:boolean\l|+ plantAt(row:int,col:int,type:String):void\l+ updateGame():void\l+ startGame():void\l+ resetGame():void\l}", fillcolor="#DDE9F0", color="#49718A"];
+ GamePanel [label="{GamePanel (extends JPanel)|- controller:GameController\l- gameTimer:Timer\l- selectedPlant:String\l|# paintComponent(g:Graphics):void\l+ startGame():void\l+ restartGame():void\l}",fillcolor="#DDE9F0",color="#49718A"];
+ GameFrame [label="{GameFrame (extends JFrame)|+ GameFrame()\l+ main(args:String[]):void\l}",fillcolor="#DDE9F0",color="#49718A"];
+ {rank=same;Plant;Zombie;Projectile;}
+ {rank=same;Sunflower;Peashooter;NormalZombie;ConeheadZombie;}
+ Plant -> Damageable [style=dashed,arrowhead=empty];
+ Zombie -> Damageable [style=dashed,arrowhead=empty];
+ Sunflower -> Plant [arrowhead=empty]; Peashooter -> Plant [arrowhead=empty];
+ NormalZombie -> Zombie [arrowhead=empty]; ConeheadZombie -> Zombie [arrowhead=empty];
+ Peashooter -> Projectile [style=dashed,label="creates",constraint=false];
+ Projectile -> Damageable [style=dashed,label="hits",constraint=false];
+ GameController -> Plant [label=" 0..*",arrowhead=vee]; GameController -> Zombie [label=" 0..*",arrowhead=vee]; GameController -> Projectile [label=" 0..*",arrowhead=vee];
+ GamePanel -> GameController [label=" uses",arrowhead=vee];
+ GameFrame -> GamePanel [label=" creates",style=dashed];
+}

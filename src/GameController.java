@@ -1,94 +1,135 @@
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
+/** Owns the board, resources and simulation. No drawing or mouse handling here. */
 public class GameController {
     public static final int ROWS = 5;
     public static final int COLS = 9;
-
+    public static final int INITIAL_SUN = 50;
+    public static final int FIRST_SPAWN_TICK = 250;
+    public static final int SPAWN_INTERVAL = 150;
+    public static final int TOTAL_ZOMBIES = 8;
+    private static final int[] SPAWN_ROWS = {2, 0, 4, 1, 3, 2, 0, 4};
     private List<Plant> plants;
     private List<Zombie> zombies;
     private List<Projectile> projectiles;
     private Plant[][] grid;
-
     private int sunCount;
+    private int elapsedTicks;
+    private int spawned;
+    private int defeated;
     private boolean isGameOver;
     private boolean isWin;
+    private boolean running;
 
-    public GameController() {
-        resetGame();
-    }
+    public GameController() { resetGame(); }
 
     public void resetGame() {
         plants = new ArrayList<>();
         zombies = new ArrayList<>();
         projectiles = new ArrayList<>();
         grid = new Plant[ROWS][COLS];
-        sunCount = 50; // Sun khởi đầu
-        isGameOver = false;
-        isWin = false;
+        sunCount = INITIAL_SUN;
+        elapsedTicks = spawned = defeated = 0;
+        isGameOver = isWin = running = false;
     }
 
-    // Xử lý trồng cây và ném Exception nếu thao tác sai
+    public void startGame() {
+        if (!isGameOver && !isWin) running = true;
+    }
+
     public void plantAt(int row, int col, String plantType) throws Exception {
-        if (row < 0 || row >= ROWS || col < 0 || col >= COLS) {
-            throw new Exception("Vi tri ngoai ban do!");
-        }
-        if (grid[row][col] != null) {
-            throw new Exception("O nay da co cay!");
-        }
-
-        Plant newPlant = null;
-        if ("SUNFLOWER".equals(plantType)) {
-            if (sunCount < 50) throw new Exception("Khong du Sun cho Sunflower!");
-            sunCount -= 50;
-            newPlant = new Sunflower(row, col);
-        } else if ("PEASHOOTER".equals(plantType)) {
-            if (sunCount < 100) throw new Exception("Khong du Sun cho Peashooter!");
-            sunCount -= 100;
-            newPlant = new Peashooter(row, col);
-        }
-
-        if (newPlant != null) {
-            plants.add(newPlant);
-            grid[row][col] = newPlant;
-        }
+        if (isGameOver || isWin) throw new Exception("Restart to play again.");
+        if (row < 0 || row >= ROWS || col < 0 || col >= COLS)
+            throw new Exception("Position is outside the lawn.");
+        if (grid[row][col] != null) throw new Exception("This cell already has a plant.");
+        Plant newPlant;
+        if ("SUNFLOWER".equals(plantType)) newPlant = new Sunflower(row, col);
+        else if ("PEASHOOTER".equals(plantType)) newPlant = new Peashooter(row, col);
+        else throw new Exception("Select a valid plant.");
+        if (sunCount < newPlant.getCost()) throw new Exception("Not enough sun.");
+        // Change the state only after every validation succeeds.
+        plants.add(newPlant);
+        grid[row][col] = newPlant;
+        sunCount -= newPlant.getCost();
     }
 
     public void updateGame() {
-        if (isGameOver || isWin) return;
+        if (!running || isGameOver || isWin) return;
+        elapsedTicks++;
+        spawnZombieIfDue();
 
-        // 1. Update Plants (Polymorphism)
+        // 1. Update all plants; dispatch update() to the actual subclass.
         for (Plant p : plants) {
+            if (p.isDead()) continue;
             p.update();
-            if (p instanceof Sunflower) {
-                sunCount += ((Sunflower) p).produceSun();
-            } else if (p instanceof Peashooter) {
+            if (p instanceof Sunflower) sunCount += ((Sunflower) p).produceSun();
+            else if (p instanceof Peashooter) {
                 Projectile bullet = ((Peashooter) p).shoot();
                 if (bullet != null) projectiles.add(bullet);
             }
         }
+        // 2. Move projectiles and resolve collisions.
+        for (Projectile bullet : projectiles) {
+            bullet.move();
+            bullet.checkHit(zombies);
+        }
+        projectiles.removeIf(bullet -> !bullet.isActive());
 
-        // 2. Update Projectiles & Check Collision với Zombie
-        // (Người 3 gọi hàm di chuyển đạn và kiểm tra tọa độ x cùng hàng với Zombie)
-
-        // 3. Update Zombies & Check Win/Lose
+        // 3. Move zombies or let them bite a nearby plant.
         for (Zombie z : zombies) {
-            z.move();
-            if (z.getX() <= 0) {
-                isGameOver = true;
-            }
+            if (z.isDead()) continue;
+            Plant target = findBlockingPlant(z);
+            if (target == null) z.move();
+            else z.attack(target);
+            if (z.hasReachedHouse()) isGameOver = true;
         }
 
-        // 4. Xóa đối tượng đã chết (Collections)
-        plants.removeIf(p -> p.getHealth() <= 0);
-        zombies.removeIf(z -> z.getHealth() <= 0);
+        // 4. Remove dead objects. Keep grid and list consistent.
+        for (Plant p : plants) {
+            if (p.isDead()) grid[p.getRow()][p.getCol()] = null;
+        }
+        plants.removeIf(Plant::isDead);
+        int before = zombies.size();
+        zombies.removeIf(Zombie::isDead);
+        defeated += before - zombies.size();
+        if (!isGameOver && spawned == TOTAL_ZOMBIES && zombies.isEmpty()) isWin = true;
+        if (isGameOver || isWin) running = false;
     }
 
-    // Các Getter để GamePanel lấy dữ liệu vẽ lên màn hình
-    public List<Plant> getPlants() { return plants; }
-    public List<Zombie> getZombies() { return zombies; }
-    public List<Projectile> getProjectiles() { return projectiles; }
+    private void spawnZombieIfDue() {
+        if (spawned >= TOTAL_ZOMBIES || elapsedTicks < FIRST_SPAWN_TICK + spawned * SPAWN_INTERVAL) return;
+        int row = SPAWN_ROWS[spawned];
+        double startX = COLS * GamePanel.CELL_SIZE - 30;
+        Zombie z = (spawned == 5 || spawned == 7)
+                ? new ConeheadZombie(row, startX) : new NormalZombie(row, startX);
+        zombies.add(z);
+        spawned++;
+    }
+
+    private Plant findBlockingPlant(Zombie z) {
+        Plant nearest = null;
+        for (Plant p : plants) {
+            double gap = z.getX() - p.getX();
+            if (!p.isDead() && p.getRow() == z.getRow() && gap >= -10 && gap <= 45
+                    && (nearest == null || p.getX() > nearest.getX())) nearest = p;
+        }
+        return nearest;
+    }
+
+    public Plant getPlant(int row, int col) {
+        if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return null;
+        return grid[row][col];
+    }
+    public List<Plant> getPlants() { return Collections.unmodifiableList(plants); }
+    public List<Zombie> getZombies() { return Collections.unmodifiableList(zombies); }
+    public List<Projectile> getProjectiles() { return Collections.unmodifiableList(projectiles); }
     public int getSunCount() { return sunCount; }
+    public int getSpawned() { return spawned; }
+    public int getDefeated() { return defeated; }
+    public int getElapsedTicks() { return elapsedTicks; }
+    public boolean isRunning() { return running; }
     public boolean isGameOver() { return isGameOver; }
     public boolean isWin() { return isWin; }
 }

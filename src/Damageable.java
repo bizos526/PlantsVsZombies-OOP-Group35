@@ -1,4 +1,4 @@
-/** Đối tượng có thể nhận sát thương (Zombie, sau này có thể là Plant). */
+/** Common contract for objects that can take damage. */
 public interface Damageable {
     void takeDamage(int dmg);
     boolean isDead();

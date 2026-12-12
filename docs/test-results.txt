@@ -1,0 +1,30 @@
+PASS: Initial state
+PASS: Game is idle before Start
+PASS: Invalid placement leaves resources and list unchanged
+PASS: Invalid placement leaves resources and list unchanged
+PASS: Invalid placement leaves resources and list unchanged
+PASS: Sunflower placement and deduction
+PASS: Invalid placement leaves resources and list unchanged
+PASS: Sunflower waits 100 ticks
+PASS: Sunflower produces 25 sun
+PASS: Sun accrual and scheduled spawning
+PASS: Peashooter placement and deduction
+PASS: Peashooter cooldown
+PASS: Peashooter shoots in correct lane
+PASS: Dead plants removed from grid and list
+PASS: Restart clears simulation
+PASS: Zombie moves left
+PASS: Zombie bite damages plant through interface
+PASS: Projectile ignores different lanes
+PASS: Projectile hits once in same lane
+PASS: Inactive projectile cannot hit twice
+PASS: Cone armor absorbs damage before body
+PASS: Conehead death
+PASS: Projectile deactivates off-screen
+PASS: Undefended lawn leads to defeat
+PASS: Simulation stops after defeat
+PASS: Legal strategy wins all eight zombies
+PASS: Swing mouse event converts coordinates to correct cell
+PASS: Start invokes controller
+PASS: Restart button handler resets state
+All 29 checks passed.
